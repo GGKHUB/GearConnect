@@ -5,12 +5,13 @@ import { RouterModule, Router } from '@angular/router';
 import { PostService, Post } from '../../services/post.service';
 import { AuthService } from '../../services/auth.service';
 import { StoriesComponent } from '../stories/stories.component';
+import { PostViewerComponent } from '../post-viewer/post-viewer.component';
 
 
 @Component({
   selector: 'app-feed',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, StoriesComponent],
+  imports: [CommonModule, FormsModule, RouterModule, StoriesComponent, PostViewerComponent],
   template: `
     <div class="feed-container">
       <div class="container">
@@ -46,11 +47,27 @@ import { StoriesComponent } from '../stories/stories.component';
                     <p class="post-time">{{ formatDate(post.createdAt) }}</p>
                   </div>
                 </div>
+                <div class="post-actions-header" *ngIf="isCurrentUserPost(post)">
+                  <button 
+                    class="delete-btn" 
+                    (click)="deletePost(post)"
+                    [disabled]="isDeleting[post.id]"
+                    title="Delete post"
+                  >
+                    <i class="fas fa-trash" *ngIf="!isDeleting[post.id]"></i>
+                    <i class="fas fa-spinner fa-spin" *ngIf="isDeleting[post.id]"></i>
+                  </button>
+                </div>
               </div>
               
               <div class="post-content">
                 <p class="post-caption" *ngIf="post.caption">{{ post.caption }}</p>
-                <img [src]="getImageUrl(post.imageUrl)" [alt]="post.caption" class="post-image">
+                <img 
+                  [src]="getImageUrl(post.imageUrl)" 
+                  [alt]="post.caption" 
+                  class="post-image clickable-image"
+                  (click)="viewPost(post)"
+                >
               </div>
               
               <div class="post-actions">
@@ -172,6 +189,18 @@ import { StoriesComponent } from '../stories/stories.component';
         </div>
       </div>
     </div>
+
+    <!-- Post Viewer Modal -->
+    <app-post-viewer
+      [post]="selectedPost"
+      [isVisible]="showPostViewer"
+      [posts]="posts"
+      [currentIndex]="selectedPostIndex"
+      [showNavigation]="posts.length > 1"
+      (closeEvent)="closePostViewer()"
+      (previousEvent)="previousPost()"
+      (nextEvent)="nextPost()"
+    ></app-post-viewer>
   `,
   styles: [`
     .feed-container {
@@ -224,12 +253,45 @@ import { StoriesComponent } from '../stories/stories.component';
     .post-header {
       padding: 20px;
       border-bottom: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
     
     .user-info {
       display: flex;
       align-items: center;
       gap: 15px;
+    }
+
+    .post-actions-header {
+      display: flex;
+      align-items: center;
+    }
+
+    .delete-btn {
+      background: #e74c3c;
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 35px;
+      height: 35px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+      font-size: 14px;
+    }
+
+    .delete-btn:hover:not(:disabled) {
+      background: #c0392b;
+      transform: scale(1.1);
+    }
+
+    .delete-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
     
     .user-avatar {
@@ -286,6 +348,15 @@ import { StoriesComponent } from '../stories/stories.component';
       width: 100%;
       height: auto;
       display: block;
+    }
+
+    .clickable-image {
+      cursor: pointer;
+      transition: transform 0.3s ease;
+    }
+
+    .clickable-image:hover {
+      transform: scale(1.02);
     }
     
     .post-actions {
@@ -556,6 +627,12 @@ export class FeedComponent implements OnInit {
   posts: (Post & { showComments: boolean; showLikers: boolean })[] = [];
   isLoading = true;
   newComments: { [postId: string]: string } = {};
+  isDeleting: { [postId: number]: boolean } = {};
+  
+  // Post viewer properties
+  showPostViewer = false;
+  selectedPost: Post | null = null;
+  selectedPostIndex = 0;
 
   constructor(
     private postService: PostService,
@@ -639,6 +716,56 @@ export class FeedComponent implements OnInit {
 
   viewUserProfile(userId: number): void {
     this.router.navigate(['/user', userId.toString()]);
+  }
+
+  viewPost(post: Post): void {
+    this.selectedPostIndex = this.posts.findIndex(p => p.id === post.id);
+    this.selectedPost = post;
+    this.showPostViewer = true;
+  }
+
+  closePostViewer(): void {
+    this.showPostViewer = false;
+    this.selectedPost = null;
+    this.selectedPostIndex = 0;
+  }
+
+  previousPost(): void {
+    if (this.selectedPostIndex > 0) {
+      this.selectedPostIndex--;
+      this.selectedPost = this.posts[this.selectedPostIndex];
+    }
+  }
+
+  nextPost(): void {
+    if (this.selectedPostIndex < this.posts.length - 1) {
+      this.selectedPostIndex++;
+      this.selectedPost = this.posts[this.selectedPostIndex];
+    }
+  }
+
+  isCurrentUserPost(post: Post): boolean {
+    const currentUser = this.authService.getCurrentUser();
+    return currentUser ? post.userId.id === currentUser.id : false;
+  }
+
+  deletePost(post: Post): void {
+    if (confirm('Are you sure you want to delete this post? This action cannot be undone.')) {
+      this.isDeleting[post.id] = true;
+      
+      this.postService.deletePost(post.id).subscribe({
+        next: (response) => {
+          this.isDeleting[post.id] = false;
+          // Remove the post from the local array
+          this.posts = this.posts.filter(p => p.id !== post.id);
+        },
+        error: (error) => {
+          this.isDeleting[post.id] = false;
+          console.error('Error deleting post:', error);
+          alert('Failed to delete post. Please try again.');
+        }
+      });
+    }
   }
 
   formatDate(dateString: string): string {

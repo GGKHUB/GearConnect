@@ -601,6 +601,37 @@ app.post('/api/posts/:postId/comments', authenticateToken, [
   }
 });
 
+// Delete post
+app.delete('/api/posts/:postId', authenticateToken, async (req, res) => {
+  try {
+    const postId = req.params.postId;
+    const userId = req.user.userId;
+
+    // Find the post
+    const post = await Post.findByPk(postId);
+    if (!post) {
+      return res.status(404).json({ message: 'Post not found' });
+    }
+
+    // Check if the user owns the post
+    if (post.userId !== userId) {
+      return res.status(403).json({ message: 'You can only delete your own posts' });
+    }
+
+    // Delete associated likes and comments first
+    await Like.destroy({ where: { postId } });
+    await Comment.destroy({ where: { postId } });
+
+    // Delete the post
+    await post.destroy();
+
+    res.json({ message: 'Post deleted successfully' });
+  } catch (error) {
+    console.error('Delete post error:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
 // Get user profile by ID
 app.get('/api/users/:userId', authenticateToken, async (req, res) => {
   try {

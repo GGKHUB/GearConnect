@@ -80,4 +80,9 @@ export class PostService {
     const headers = this.getAuthHeaders();
     return this.http.post(`${this.apiUrl}/posts/${postId}/comments`, { text }, { headers });
   }
+
+  deletePost(postId: number): Observable<any> {
+    const headers = this.getAuthHeaders();
+    return this.http.delete(`${this.apiUrl}/posts/${postId}`, { headers });
+  }
 }

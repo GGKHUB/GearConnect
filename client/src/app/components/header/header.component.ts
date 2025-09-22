@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { RouterModule, Router } from '@angular/router';
 import { AuthService, User } from '../../services/auth.service';
 
 @Component({
@@ -36,13 +36,13 @@ import { AuthService, User } from '../../services/auth.service';
           </nav>
           
           <div class="user-section" *ngIf="currentUser">
-            <div class="user-info">
+            <div class="user-info" (click)="viewUserProfile()">
               <img 
                     [src]="getImageUrl(currentUser.profilePicture || '/assets/default-avatar.svg')"
                 [alt]="currentUser.username"
-                class="user-avatar"
+                class="user-avatar clickable-avatar"
               >
-              <span class="username">{{ currentUser.username }}</span>
+              <span class="username clickable-username">{{ currentUser.username }}</span>
             </div>
             <button class="btn btn-outline" (click)="logout()">
               <i class="fas fa-sign-out-alt"></i>
@@ -124,6 +124,12 @@ import { AuthService, User } from '../../services/auth.service';
       display: flex;
       align-items: center;
       gap: 10px;
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+
+    .user-info:hover {
+      transform: scale(1.05);
     }
     
     .user-avatar {
@@ -133,10 +139,27 @@ import { AuthService, User } from '../../services/auth.service';
       object-fit: cover;
       border: 2px solid #e74c3c;
     }
+
+    .clickable-avatar {
+      transition: transform 0.2s ease;
+    }
+
+    .clickable-avatar:hover {
+      transform: scale(1.1);
+    }
     
     .username {
       font-weight: 600;
       color: #333;
+    }
+
+    .clickable-username {
+      cursor: pointer;
+      transition: color 0.3s ease;
+    }
+
+    .clickable-username:hover {
+      color: #e74c3c;
     }
     
     @media (max-width: 768px) {
@@ -153,7 +176,10 @@ import { AuthService, User } from '../../services/auth.service';
 export class HeaderComponent {
   currentUser: User | null = null;
 
-  constructor(private authService: AuthService) {
+  constructor(
+    private authService: AuthService,
+    private router: Router
+  ) {
     this.authService.currentUser$.subscribe(user => {
       this.currentUser = user;
     });
@@ -165,6 +191,12 @@ export class HeaderComponent {
       return imageUrl;
     }
     return `http://localhost:5000${imageUrl}`;
+  }
+
+  viewUserProfile(): void {
+    if (this.currentUser) {
+      this.router.navigate(['/user', this.currentUser.id.toString()]);
+    }
   }
 
   logout(): void {

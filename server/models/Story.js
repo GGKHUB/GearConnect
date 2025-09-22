@@ -46,3 +46,4 @@ const Story = sequelize.define('Story', {
 });
 
 module.exports = Story;
+

@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { PostService, Post } from '../../services/post.service';
 import { AuthService } from '../../services/auth.service';
+import { PostViewerComponent } from '../post-viewer/post-viewer.component';
 
 @Component({
   selector: 'app-user-profile',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, PostViewerComponent],
   template: `
     <div class="user-profile-container">
       <div class="container">
@@ -57,13 +58,24 @@ import { AuthService } from '../../services/auth.service';
             </div>
             
             <div class="posts-grid" *ngIf="!isLoading && userPosts.length > 0">
-              <div class="post-card" *ngFor="let post of userPosts" (click)="viewPost(post)">
-                <img [src]="getImageUrl(post.imageUrl)" [alt]="post.caption" class="post-thumbnail">
-                <div class="post-overlay">
+              <div class="post-card" *ngFor="let post of userPosts">
+                <img [src]="getImageUrl(post.imageUrl)" [alt]="post.caption" class="post-thumbnail" (click)="viewPost(post)">
+                <div class="post-overlay" (click)="viewPost(post)">
                   <div class="post-stats">
                     <span><i class="fas fa-heart"></i> {{ post.likes.length }}</span>
                     <span><i class="fas fa-comment"></i> {{ post.comments.length }}</span>
                   </div>
+                </div>
+                <div class="post-actions" *ngIf="isCurrentUserPost(post)">
+                  <button 
+                    class="delete-btn" 
+                    (click)="deletePost(post, $event)"
+                    [disabled]="isDeleting[post.id]"
+                    title="Delete post"
+                  >
+                    <i class="fas fa-trash" *ngIf="!isDeleting[post.id]"></i>
+                    <i class="fas fa-spinner fa-spin" *ngIf="isDeleting[post.id]"></i>
+                  </button>
                 </div>
               </div>
             </div>
@@ -82,6 +94,18 @@ import { AuthService } from '../../services/auth.service';
         </div>
       </div>
     </div>
+
+    <!-- Post Viewer Modal -->
+    <app-post-viewer
+      [post]="selectedPost"
+      [isVisible]="showPostViewer"
+      [posts]="userPosts"
+      [currentIndex]="selectedPostIndex"
+      [showNavigation]="userPosts.length > 1"
+      (closeEvent)="closePostViewer()"
+      (previousEvent)="previousPost()"
+      (nextEvent)="nextPost()"
+    ></app-post-viewer>
   `,
   styles: [`
     .user-profile-container {
@@ -209,6 +233,40 @@ import { AuthService } from '../../services/auth.service';
     .post-card:hover {
       transform: translateY(-5px);
     }
+
+    .post-actions {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 10;
+    }
+
+    .delete-btn {
+      background: #e74c3c;
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 30px;
+      height: 30px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+      font-size: 12px;
+      opacity: 0.8;
+    }
+
+    .delete-btn:hover:not(:disabled) {
+      background: #c0392b;
+      transform: scale(1.1);
+      opacity: 1;
+    }
+
+    .delete-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
     
     .post-thumbnail {
       width: 100%;
@@ -301,6 +359,12 @@ export class UserProfileComponent implements OnInit {
   userPosts: Post[] = [];
   isLoading = true;
   totalLikes = 0;
+  isDeleting: { [postId: number]: boolean } = {};
+  
+  // Post viewer properties
+  showPostViewer = false;
+  selectedPost: Post | null = null;
+  selectedPostIndex = 0;
 
   constructor(
     private route: ActivatedRoute,
@@ -375,9 +439,57 @@ export class UserProfileComponent implements OnInit {
   }
 
   viewPost(post: Post): void {
-    // For now, just go back to feed
-    // In a real app, you might have a detailed post view
-    this.router.navigate(['/feed']);
+    this.selectedPostIndex = this.userPosts.findIndex(p => p.id === post.id);
+    this.selectedPost = post;
+    this.showPostViewer = true;
+  }
+
+  isCurrentUserPost(post: Post): boolean {
+    const currentUser = this.authService.getCurrentUser();
+    return currentUser ? post.userId.id === currentUser.id : false;
+  }
+
+  deletePost(post: Post, event: Event): void {
+    event.stopPropagation(); // Prevent the click from bubbling up to the post card
+    
+    if (confirm('Are you sure you want to delete this post? This action cannot be undone.')) {
+      this.isDeleting[post.id] = true;
+      
+      this.postService.deletePost(post.id).subscribe({
+        next: (response) => {
+          this.isDeleting[post.id] = false;
+          // Remove the post from the local array
+          this.userPosts = this.userPosts.filter(p => p.id !== post.id);
+          // Update total likes
+          this.totalLikes = this.userPosts.reduce((total, p) => total + p.likes.length, 0);
+        },
+        error: (error) => {
+          this.isDeleting[post.id] = false;
+          console.error('Error deleting post:', error);
+          alert('Failed to delete post. Please try again.');
+        }
+      });
+    }
+  }
+
+  closePostViewer(): void {
+    this.showPostViewer = false;
+    this.selectedPost = null;
+    this.selectedPostIndex = 0;
+  }
+
+  previousPost(): void {
+    if (this.selectedPostIndex > 0) {
+      this.selectedPostIndex--;
+      this.selectedPost = this.userPosts[this.selectedPostIndex];
+    }
+  }
+
+  nextPost(): void {
+    if (this.selectedPostIndex < this.userPosts.length - 1) {
+      this.selectedPostIndex++;
+      this.selectedPost = this.userPosts[this.selectedPostIndex];
+    }
   }
 
   goBack(): void {
